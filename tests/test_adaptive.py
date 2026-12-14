@@ -24,6 +24,16 @@ class AdaptiveTests(unittest.TestCase):
             base_repetitions=3, max_repetitions=8)
         self.assertEqual(reps, 3)
 
+    def test_baseline_spread_counts_toward_escalation(self):
+        # Candidate alone looks conclusive, but the noisy baseline that set
+        # the target makes the comparison uncertain.
+        reps, reason = adaptive.confirmation_plan(
+            [9.9, 9.9, 9.9, 9.9], target=10.0,
+            base_repetitions=3, max_repetitions=8,
+            baseline_values=[8.0, 12.0, 8.0, 12.0])
+        self.assertEqual(reps, 8)
+        self.assertIn("combined", reason)
+
     def test_max_below_base_rejected(self):
         with self.assertRaises(ValueError):
             adaptive.confirmation_plan([6.0, 6.1], target=10.0,

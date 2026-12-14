@@ -125,6 +125,28 @@ def _plan(path):
         maximum = adaptive.get("max_repetitions")
         if not isinstance(maximum, int) or maximum < plan["confirmation_repetitions"]:
             raise ValueError("adaptive_confirmation.max_repetitions must cover the base confirmation count")
+    workload = plan.get("workload") or {"adapter": "host"}
+    adapter = workload.get("adapter", "host")
+    if adapter not in {"host", "service", "container"}:
+        raise ValueError(f"Unknown workload adapter: {adapter}")
+    if adapter in {"service", "container"}:
+        if uses_native_backend(plan):
+            raise ValueError("Workload adapters cannot combine with the linux_cgroup backend")
+        if workload.get("port") is None:
+            raise ValueError(f"The {adapter} workload needs an explicit port")
+        measurable = {"wall_seconds", "request_p50_seconds", "request_p95_seconds",
+                      "request_count"}
+        if adapter == "service":
+            measurable |= {"sampled_peak_rss_bytes", "sampled_cpu_seconds",
+                           "sampled_io_read_bytes", "sampled_io_write_bytes"}
+        else:
+            measurable |= {"container_peak_rss_bytes", "container_image_bytes"}
+        for metric in {plan["objective"], *plan["regression_limits"],
+                       *(plan.get("brief_limits") or {})}:
+            if metric not in measurable:
+                raise ValueError(
+                    f"Objective {metric!r} is not measured by the {adapter} adapter; "
+                    f"choose from {sorted(measurable)}")
     project, root = load_project(path.parent / plan["project_config"])
     if not project["protected_paths"]:
         raise ValueError("Development sessions require explicit protected correctness files")
@@ -141,7 +163,7 @@ def brief_to_development(brief_spec, *, project_config, benchmark_command,
                          reductions=None, repetitions=3, confirmation_repetitions=3,
                          max_generations=10, max_stagnation=3, max_commands=200,
                          wall_seconds=3600, seed=0, artifact_paths=None,
-                         pareto_objectives=None):
+                         pareto_objectives=None, workload=None):
     """Build a dev plan directly from a constraint brief.
 
     The brief's story becomes the plan concept; its budgets become the
@@ -194,6 +216,8 @@ def brief_to_development(brief_spec, *, project_config, benchmark_command,
             "max_commands": max_commands, "wall_seconds": wall_seconds, "seed": seed}
     if pareto_objectives is not None:
         plan["pareto_objectives"] = list(pareto_objectives)
+    if workload is not None:
+        plan["workload"] = dict(workload)
     validate(plan, "development")
     if out is not None:
         out = Path(out)
@@ -292,6 +316,24 @@ def _experiment_memory(state, limit=8):
         "attempts": attempts}
 
 
+def _frontier_context(state):
+    """Identity binding a frontier: environment, runtimes, and workload.
+
+    Candidates measured under a different context never join the same
+    frontier; mixing them would compare numbers that are not comparable.
+    """
+    plan = state["plan"]
+    if uses_native_backend(plan):
+        workloads = [workload["id"] for workload in evaluation.manifest(plan)["workloads"]]
+    else:
+        workloads = ["host"]
+    digest = hashlib.sha256()
+    digest.update(json.dumps([state["environment"], state["runtime_identities"],
+                              plan["benchmark_command"], workloads],
+                             sort_keys=True, default=str).encode("utf-8"))
+    return digest.hexdigest()
+
+
 def _target_basis(plan):
     if not uses_native_backend(plan):
         return "median local measurements; no scarcity limit is enforced"
@@ -374,13 +416,37 @@ def _bench(directory, state, workspace, output, expected_stdout=None, expected_s
     before = protected_contract(workspace, state["project"]["protected_paths"])
     if before != state["correctness_contract"]:
         raise ValueError("Benchmark workspace correctness contract differs")
+    workload = state["plan"].get("workload") or {"adapter": "host"}
+    adapter = workload.get("adapter", "host")
     if uses_native_backend(state["plan"]):
         result = evaluation.measurement(state["plan"], workspace, output,
             budget or state["plan"]["evaluation"]["initial_budget"], time.monotonic() + _remaining(state),
             evidence_root=directory / "native-evidence")
-    else:
+    elif adapter == "service":
+        from .workloads import run_service
+        plan_command = state["plan"]["benchmark_command"]
+        result = run_service({**workload, "command": workload.get("command", plan_command)},
+            workspace, output, load_paths=workload.get("load_paths", ["/"]),
+            timeout=max(1.0, _remaining(state)),
+            concurrency=workload.get("concurrency", 4),
+            passes=workload.get("passes", 2),
+            strict=workload.get("strict", False))
+        result.setdefault("capture", {"stdout": {"sha256": None}})
+    elif adapter == "container":
+        from .workloads import run_container
+        result = run_container(workload, workspace, output,
+            load_paths=workload.get("load_paths", ["/"]),
+            timeout=max(1.0, _remaining(state)),
+            concurrency=workload.get("concurrency", 4),
+            passes=workload.get("passes", 2),
+            strict=workload.get("strict", False),
+            remove_image=workload.get("remove_image", True))
+        result.setdefault("capture", {"stdout": {"sha256": None}})
+    elif adapter == "host":
         result = measure(state["plan"]["benchmark_command"], workspace, output,
             state["project"], time.monotonic() + _remaining(state), state["plan"]["artifact_paths"])
+    else:
+        raise ValueError(f"Unknown workload adapter: {adapter}")
     if result["outcome"] == "cleanup_failure":
         raise CleanupRequired("Benchmark execution needs process cleanup before another attempt")
     if result["outcome"] != "pass":
@@ -389,15 +455,16 @@ def _bench(directory, state, workspace, output, expected_stdout=None, expected_s
         raise ValueError("Benchmark changed protected correctness files")
     if expected_source is not None and identity(workspace) != expected_source:
         raise ValueError("Benchmark changed source outside declared build/cache directories")
-    digest = result["capture"]["stdout"]["sha256"]
-    if expected_stdout is not None and digest != expected_stdout:
+    digest = (result.get("capture") or {}).get("stdout", {}).get("sha256")
+    if expected_stdout is not None and digest is not None and digest != expected_stdout:
         raise ValueError("Benchmark output differs from the frozen baseline")
     for metric in {state["plan"]["objective"], *state["plan"]["regression_limits"],
                    *(state["plan"].get("brief_limits") or {})}:
-        value = result["metrics"][metric]
+        value = result["metrics"].get(metric)
         if value is None or not math.isfinite(value) or value < 0:
             raise ValueError("Required benchmark metric unavailable: " + metric)
-        if metric.startswith("sampled_") and (result["samples"] < 3 or (
+        if metric.startswith("sampled_") and isinstance(result.get("samples"), int) and (
+                result["samples"] < 3 or (
                 metric in {"sampled_cpu_seconds", "sampled_peak_rss_bytes"} and value == 0)):
             raise ValueError("Workload is too short for the required sampled metric; batch more work")
     return result
@@ -481,7 +548,8 @@ def create(plan_path, directory, *, trusted_local=False):
             if plan.get("pareto_objectives"):
                 state["frontier"], _ = update_frontier(state.get("frontier", []),
                     {"id": "initial", "metrics": state["champions"][0]["metrics"],
-                     "source_hash": source_hash}, plan["pareto_objectives"])
+                     "source_hash": source_hash,
+                     "context": _frontier_context(state)}, plan["pareto_objectives"])
             state["events"].append({"kind": "baseline_measured", "source_hash": source_hash})
             _finish(directory, state)
         except BaseException as error:
@@ -558,9 +626,12 @@ def submit(directory, candidate, research_path, *, trusted_local=False,
                         from .adaptive import confirmation_plan
                         prior = [r["metrics"][plan["objective"]]
                                  for r in exploration_observations["candidate"]]
+                        prior_base = [r["metrics"][plan["objective"]]
+                                      for r in exploration_observations["baseline"]]
                         max_reps = plan["adaptive_confirmation"]["max_repetitions"]
                         repetitions, reason = confirmation_plan(
-                            prior, state["target"], confirmation_reps, max_reps)
+                            prior, state["target"], confirmation_reps, max_reps,
+                            baseline_values=prior_base)
                         generation["adaptive"].update(confirmation_repetitions=repetitions,
                                                      reason=reason)
                     else:
@@ -582,15 +653,14 @@ def submit(directory, candidate, research_path, *, trusted_local=False,
                 generation["phases"][phase]["medians"] = medians
                 if phase == "exploration":
                     exploration_observations = observations
-                if medians["candidate"][plan["objective"]] > state["target"]:
-                    raise ValueError("Measured candidate did not meet the resource target")
-                for metric, regression in plan["regression_limits"].items():
-                    if medians["candidate"][metric] > medians["baseline"][metric] * (1 + regression):
-                        raise ValueError("Measured regression exceeds policy: " + metric)
-                for metric, limit in (plan.get("brief_limits") or {}).items():
-                    value = medians["candidate"].get(metric)
-                    if value is not None and value > limit:
-                        raise ValueError(f"Measured candidate exceeds brief limit: {metric}")
+                from .gates import decide as _judge
+                accepted, gate_reasons = _judge(
+                    objective=plan["objective"], target=state["target"],
+                    candidate=medians["candidate"], baseline=medians["baseline"],
+                    regression_limits=plan["regression_limits"],
+                    brief_limits=plan.get("brief_limits"))
+                if not accepted:
+                    raise ValueError("; ".join(gate_reasons))
             _champion(directory, state)
             if identity(frozen) != generation["source_hash"]:
                 raise ValueError("Frozen candidate source changed during evaluation")
@@ -620,7 +690,8 @@ def submit(directory, candidate, research_path, *, trusted_local=False,
             state["frontier"], disposition = update_frontier(state["frontier"],
                 {"id": action if generation["decision"] == "accepted_experimental"
                  else f"generation-{generation['id']}",
-                 "metrics": candidate_medians, "source_hash": generation.get("source_hash")},
+                 "metrics": candidate_medians, "source_hash": generation.get("source_hash"),
+                 "context": _frontier_context(state)},
                 plan["pareto_objectives"])
             generation["frontier_disposition"] = disposition
         state["generations"].append(generation)

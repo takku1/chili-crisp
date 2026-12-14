@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -68,6 +69,79 @@ class WorkloadContractTests(unittest.TestCase):
             self.assertNotIn("metrics", plan)
         else:
             self.assertIn("note", plan)
+
+    def test_container_executes_and_cleans_up(self):
+        if not workloads.docker_available():
+            self.skipTest("docker daemon unreachable")
+        with test_directory() as directory:
+            root = Path(directory) / "img"
+            root.mkdir()
+            (root / "Dockerfile").write_text(
+                "FROM python:3.12-slim\nEXPOSE 8000\n"
+                'CMD ["python", "-m", "http.server", "8000"]\n', encoding="utf-8")
+            out = Path(directory) / "cout"
+            result = workloads.run_container(
+                {"port": 8000, "validate": {"status": 200}}, root, out,
+                load_paths=["/"], timeout=90.0, concurrency=2, passes=2)
+            self.assertEqual(result["outcome"], "pass")
+            self.assertGreater(result["metrics"]["container_image_bytes"], 0)
+            self.assertGreater(result["metrics"]["container_peak_rss_bytes"] or 0, 0)
+            self.assertEqual(result["metrics"]["request_count"], 2)
+            self.assertIn("carryover", result)
+            self.assertTrue(Path(result["logs"]["container"]).is_file())
+            left = subprocess.run(["docker", "ps", "-a", "--filter",
+                                   f"name={result['container']}", "--format", "{{.Names}}"],
+                                  capture_output=True, text=True, timeout=30)
+            self.assertNotIn(result["container"], left.stdout)
+            gone = subprocess.run(["docker", "image", "inspect", result["image"]],
+                                  capture_output=True, timeout=30)
+            self.assertNotEqual(gone.returncode, 0)
+
+    def test_service_validates_every_response(self):
+        with test_directory() as directory:
+            root = Path(directory)
+            import socket as _socket
+            with _socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            spec = {"command": [sys.executable, "-m", "http.server", str(port)],
+                    "host": "127.0.0.1", "port": port,
+                    "validate": {"status": 200, "body_contains": "no-such-marker"},
+                    "dependencies": {"exclude": []}}
+            result = workloads.run_service(spec, root, Path(directory) / "svc",
+                                           load_paths=["/"], timeout=20.0,
+                                           concurrency=2, passes=1)
+            self.assertEqual(result["outcome"], "wrong_output")
+            self.assertTrue(result["reasons"])
+            self.assertTrue(Path(result["logs"]["stdout"]).is_file())
+            self.assertIn("workspace_changes", result)
+
+    def test_service_honors_http_readiness(self):
+        with test_directory() as directory:
+            root = Path(directory)
+            import socket as _socket
+            with _socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            spec = {"command": [sys.executable, "-m", "http.server", str(port)],
+                    "host": "127.0.0.1", "port": port,
+                    "readiness": {"kind": "http",
+                                  "url": f"http://127.0.0.1:{port}/"},
+                    "validate": {"status": 200}}
+            result = workloads.run_service(spec, root, Path(directory) / "svc2",
+                                           load_paths=["/"], timeout=20.0,
+                                           concurrency=1, passes=1)
+            self.assertEqual(result["outcome"], "pass")
+
+    def test_carryover_flags_warmup_caching(self):
+        flagged = workloads._carryover([[0.5, 0.51, 0.49], [0.05, 0.051, 0.049]])
+        self.assertTrue(flagged["suspected"])
+        clean = workloads._carryover([[0.5, 0.51, 0.49], [0.5, 0.52, 0.48]])
+        self.assertFalse(clean["suspected"])
+
+    def test_docker_byte_parsing(self):
+        self.assertEqual(workloads._parse_docker_bytes("12.5MiB"), 12.5 * 1024 ** 2)
+        self.assertEqual(workloads._parse_docker_bytes("2GB"), 2 * 1000 ** 3)
 
     def test_capabilities_cover_all_adapters(self):
         caps = workloads.detect_capabilities()

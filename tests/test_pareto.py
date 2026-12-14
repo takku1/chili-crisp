@@ -25,6 +25,17 @@ class ParetoTests(unittest.TestCase):
         self.assertIn("p4", ids)
         self.assertEqual(len(frontier), 3)
 
+    def test_mixed_contexts_are_deferred_not_mixed(self):
+        objs = ["artifact_bytes", "wall_seconds"]
+        frontier, _ = pareto.update_frontier([], {"id": "a",
+            "metrics": {"artifact_bytes": 100, "wall_seconds": 10},
+            "source_hash": "h1", "context": "ctx-1"}, objs)
+        frontier, disposition = pareto.update_frontier(frontier, {"id": "b",
+            "metrics": {"artifact_bytes": 50, "wall_seconds": 5},
+            "source_hash": "h2", "context": "ctx-2"}, objs)
+        self.assertEqual(disposition, "deferred_mixed_context")
+        self.assertEqual([p["id"] for p in frontier], ["a"])
+
     def test_update_frontier_marks_dominated_and_duplicate(self):
         objs = ["artifact_bytes", "wall_seconds"]
         frontier, d1 = pareto.update_frontier([], {"id": "a",

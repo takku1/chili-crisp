@@ -268,11 +268,35 @@ def main():
     record("adapter capability report", "capabilities", {
         name: caps[name]["available"] for name in ("host", "service", "container", "gpu", "distributed")})
 
+    # 17. Executable container: build, run, measure, validate, clean up.
+    if workloads.docker_available():
+        croot = out_root / "cimg"
+        croot.mkdir(parents=True)
+        (croot / "Dockerfile").write_text(
+            "FROM python:3.12-slim\nEXPOSE 8000\n"
+            'CMD ["python", "-m", "http.server", "8000"]\n', encoding="utf-8")
+        cont = workloads.run_container(
+            {"port": 8000, "validate": {"status": 200}}, croot,
+            out_root / "container", load_paths=["/"], timeout=120.0,
+            concurrency=2, passes=2)
+        record("container executes and cleans up", "container-executable", {
+            "outcome": cont["outcome"],
+            "image_bytes": cont["metrics"].get("container_image_bytes"),
+            "peak_rss_bytes": cont["metrics"].get("container_peak_rss_bytes"),
+            "requests": cont["metrics"].get("request_count"),
+            "carryover_suspected": cont.get("carryover", {}).get("suspected")})
+    else:
+        record("container executes and cleans up", "container-executable", {
+            "outcome": "runner_unavailable",
+            "reason": "docker daemon unreachable; nothing measured"})
+
     doc = ["# Verification matrix",
            "",
            f"Generated on this machine by `py verification/run_matrix.py`. "
            f"Python: {sys.version.split()[0]}. "
-           "Every row below is a real measured result, not a mock.",
+           "17 verification scenarios spanning measured execution, integration, "
+           "functional behavior, and capability detection. Rows say which kind "
+           "each one is; capability probes never stand in for measurements.",
            "",
            "| # | Workload | Kind | Result |",
            "|---|----------|------|--------|"]
@@ -300,6 +324,8 @@ def main():
             "- The assist row must stay a draft for owner review, never a contract.",
             "- The capability row reports this machine truthfully; unsupported "
             "adapters give reasons, never numbers.",
+            "- The executable-container row builds, runs, measures, validates, "
+            "and removes a real image; its numbers come from the runtime.",
             ""]
     (ROOT / "verification" / "verification-matrix.md").write_text("\n".join(doc), encoding="utf-8")
     print(f"Wrote {len(rows)} rows to verification/verification-matrix.md")

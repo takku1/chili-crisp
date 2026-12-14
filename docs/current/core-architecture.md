@@ -69,5 +69,10 @@ Done: `budgets.py` owns parse/load/resolve with `constraints` re-exporting;
 review; `ab.py` runs the 4-arm study with stub pilot and hidden-input grading.
 `adaptive.py` escalates confirmation to a reserved ceiling on thin margins;
 `workloads.py` plans gpu/distributed work with capability gating and honest
-unsupported reasons.
-Remaining: real LLM study arms; keep CLI verbs unchanged.
+unsupported reasons, and executes service/container workloads with
+in-load sampling, per-response validation, carryover detection, and
+cleanup. `gates.py` is the one acceptance predicate; dev plans select
+adapters via `workload` for controller-owned acceptance. Pareto frontiers
+bind workload/baseline context; adaptive confirmation counts baseline
+spread. The RoninAI rerun runbook is prepared, not yet executed.
+Remaining: real LLM study arms and the RoninAI end-to-end rerun.

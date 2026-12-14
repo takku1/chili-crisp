@@ -17,7 +17,9 @@ METRICS = {"wall_seconds", "sampled_peak_rss_bytes", "sampled_cpu_seconds",
 from .metrics import legacy_quality_view as _legacy_quality_view
 
 METRIC_QUALITY = {k: v for k, v in _legacy_quality_view().items() if k in (
-    *METRICS, "peak_memory_bytes", "native_memory_peak_bytes", "enforced_budget_bytes")}
+    *METRICS, "peak_memory_bytes", "native_memory_peak_bytes", "enforced_budget_bytes",
+    "container_peak_rss_bytes", "container_image_bytes",
+    "request_p50_seconds", "request_p95_seconds", "request_count")}
 
 
 def environment():

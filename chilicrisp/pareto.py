@@ -37,10 +37,17 @@ def nondominated(candidates, objectives):
 def update_frontier(frontier, entry, objectives, limit=12):
     """Fold one measured correct candidate into the frontier.
 
-    Entry: {"id", "metrics", "source_hash"}. Returns (frontier, disposition)
-    where disposition is retained | dominated | duplicate | deferred_full.
-    Incorrect candidates never reach this function.
+    Entry: {"id", "metrics", "source_hash", "context" (optional)}. Returns
+    (frontier, disposition) where disposition is retained | dominated |
+    duplicate | deferred_full | deferred_mixed_context. Incorrect candidates
+    never reach this function. Entries measured under a different workload
+    or baseline identity are deferred, never mixed into one frontier.
     """
+    if entry.get("context") is not None:
+        contexts = {existing.get("context") for existing in frontier
+                    if existing.get("context") is not None}
+        if contexts and entry["context"] not in contexts:
+            return frontier, "deferred_mixed_context"
     for existing in frontier:
         if existing.get("source_hash") == entry.get("source_hash"):
             return frontier, "duplicate"
@@ -50,7 +57,8 @@ def update_frontier(frontier, entry, objectives, limit=12):
     pruned = [existing for existing in frontier
               if not dominates(entry["metrics"], existing["metrics"], objectives)]
     pruned.append({"id": entry["id"], "metrics": {k: entry["metrics"][k] for k in objectives},
-                   "source_hash": entry.get("source_hash")})
+                   "source_hash": entry.get("source_hash"),
+                   "context": entry.get("context")})
     if len(pruned) > limit:
         # Keep breadth: drop the entry closest to its neighbour (simple crowding).
         pruned = _truncate(pruned, objectives, limit)

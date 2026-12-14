@@ -21,11 +21,14 @@ def _spread(values):
     return max(0.0, (ordered[-1] - ordered[0]) / 2)
 
 
-def confirmation_plan(candidate_values, target, base_repetitions, max_repetitions):
+def confirmation_plan(candidate_values, target, base_repetitions, max_repetitions,
+                      baseline_values=None):
     """Return (repetitions, reason) for the confirmation phase.
 
     Lower-is-better metrics only. Thin margin (noise could flip acceptance)
     escalates to max_repetitions; anything conclusive keeps the base count.
+    When baseline observations are given, their relative spread counts too:
+    the target derives from the baseline median, which is itself uncertain.
     """
     if max_repetitions < base_repetitions:
         raise ValueError("adaptive max_repetitions must cover the base count")
@@ -33,15 +36,20 @@ def confirmation_plan(candidate_values, target, base_repetitions, max_repetition
         return base_repetitions, "no usable target; base count kept"
     median = statistics.median(candidate_values)
     spread = _spread(candidate_values)
+    combined = spread / median if median > 0 else 0.0
+    if baseline_values:
+        base_median = statistics.median(baseline_values)
+        if base_median > 0:
+            combined += _spread(baseline_values) / base_median
     margin = (target - median) / target
-    if median <= 0 or spread == 0:
+    if median <= 0 or combined == 0:
         return base_repetitions, "no spread signal; base count kept"
     if margin <= 0:
         return base_repetitions, "exploration already misses; base count kept"
-    if margin < 2 * (spread / median):
+    if margin < 2 * combined:
         return max_repetitions, (
-            f"thin margin {margin:.3f} against relative spread {spread / median:.3f}; "
+            f"thin margin {margin:.3f} against combined relative spread {combined:.3f}; "
             f"confirming with {max_repetitions}")
     return base_repetitions, (
-        f"margin {margin:.3f} clears relative spread {spread / median:.3f}; "
+        f"margin {margin:.3f} clears combined relative spread {combined:.3f}; "
         f"base count {base_repetitions} kept")

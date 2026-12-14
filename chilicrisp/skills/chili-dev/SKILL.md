@@ -144,9 +144,15 @@ carries its honesty tier: imagined, measured, or enforced.
 Pick the workload adapter before measuring. Batch commands use the host
 adapter. Persistent services use start, readiness, warmup, load, validate,
 and stop; only the load phase counts, and external dependencies must be
-declared. Container work measures the container cgroup, never the host
-launcher PID. If container support is missing, report unsupported instead
-of substituting host numbers.
+declared. Service and container runs are executable: sampling happens
+during load, every response is validated, warmup carryover and workspace
+changes are reported as boundary evidence, and cleanup reaps the whole
+process tree or removes the container. Container work measures the
+container cgroup, never the host launcher PID. If a backend is missing,
+report unsupported instead of substituting other numbers. A dev plan can
+select `workload: {adapter: service|container}` so the controller itself
+accepts candidates on adapter-measured evidence; one gate (`gates.decide`)
+judges target, regressions, and brief limits on every path.
 
 Separate diagnostic runs from acceptance runs. Allocation profiles,
 dependency scans, and traces inform hypotheses; only controlled

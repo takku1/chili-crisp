@@ -312,25 +312,23 @@ def check(spec, command, workspace, out, *, baseline_workspace=None, repeat=3, t
     candidate, baseline = inputs[-1]["candidate"], inputs[-1]["baseline"]
     budgets = resolve(brief, baseline["metrics"] if baseline else None)
     findings = []
+    from .gates import check_limit
     for name, entry in budgets.items():
         value = candidate["metrics"].get(METRICS[name][0])
         entry["measured"] = value
-        if entry["limit"] is None:
-            entry["status"] = "needs_baseline"
+        status, entry["headroom"] = check_limit(value, entry["limit"])
+        entry["status"] = status
+        if status == "needs_baseline":
             findings.append(f"{name}: relative budget {entry['declared']} needs --baseline")
-        elif value is None:
-            entry["status"] = "unmeasured"
+        elif status == "unmeasured":
             findings.append(f"{name}: no measurement (declare `artifacts` or batch more work)")
-        else:
-            entry["headroom"] = None if entry["limit"] == 0 else 1 - value / entry["limit"]
-            entry["status"] = "within" if value <= entry["limit"] else "over"
-            if entry["status"] == "over":
-                findings.append(f"{name}: {_format(value, entry['unit'])} is over "
-                                f"{_format(entry['limit'], entry['unit'])}")
-            elif entry["limit"] == 0 and METRICS[name][0].startswith("sampled_"):
-                findings.append(f"{name}: measured 0 against a zero budget, but this counter is sampled; "
-                                "activity between samples can be missed. Use the enforced tier if "
-                                "zero must be guaranteed.")
+        elif status == "over":
+            findings.append(f"{name}: {_format(value, entry['unit'])} is over "
+                            f"{_format(entry['limit'], entry['unit'])}")
+        elif entry["limit"] == 0 and METRICS[name][0].startswith("sampled_"):
+            findings.append(f"{name}: measured 0 against a zero budget, but this counter is sampled; "
+                            "activity between samples can be missed. Use the enforced tier if "
+                            "zero must be guaranteed.")
     sampled = any(METRICS[name][0].startswith("sampled_") or name == "peak_memory_bytes" for name in budgets)
     if sampled and candidate["min_samples"] < 3:
         findings.append("Few samples were taken; the command finishes too fast for reliable sampling. "
