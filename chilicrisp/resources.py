@@ -25,6 +25,7 @@ RESOURCES = {
 
 
 def capabilities():
+    from .workloads import detect_capabilities
     return {"backend": "bubblewrap", "host_preflight": "not_run",
             "constraint_briefs": {"backend": "host_measurement", "requires_vm": False,
                                   "enforcement": "none; budgets checked after each run",
@@ -32,4 +33,5 @@ def capabilities():
             "development_loop": {"backend": "trusted_local_measurement", "requires_vm": False,
                                  "agent_interface": "request/submit or external command",
                                  "acceptance": "experimental retention; no production promotion"},
+            "workload_adapters": detect_capabilities(),
             "resources": {name: dict(value) for name, value in RESOURCES.items()}}

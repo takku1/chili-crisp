@@ -88,6 +88,9 @@ compare:
 | `exec readonly process check` | list processes whose command line names the session or candidate (`ps`, or `Get-Process` on Windows) |
 | `exec dev recover` | `python -m chilicrisp dev recover SESSION --owner-stopped` |
 | `exec dev rollback` | `python -m chilicrisp dev rollback SESSION CHAMPION --reason TEXT --trusted-local` |
+| `exec dev frontier` | `python -m chilicrisp dev frontier SESSION` (retained Pareto tradeoffs, if any) |
+| `exec dev extend` | `python -m chilicrisp dev extend SESSION --add-wall-seconds N --add-commands N --authorization TEXT` |
+| `exec dev import-external` | `python -m chilicrisp dev import-external SESSION CANDIDATE --provenance JSON` |
 | `exec trusted compare` | `python -m chilicrisp compare CONFIG --candidate CANDIDATE --output RUNS --trusted-local` |
 | `exec readonly record verify` | `python -m chilicrisp verify RECORD` |
 

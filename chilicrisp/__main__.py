@@ -83,6 +83,16 @@ def main(argv=None):
     checking.add_argument("--where", action="store_true",
                           help="Python only: one extra traced run listing the top allocation sites")
     commands.add_parser("capabilities", help="List implementation capabilities")
+    assist = commands.add_parser("assist", help="Propose a workload and brief for a repository (draft for owner review)")
+    assist.add_argument("root", type=Path, help="Repository root to inspect (read-only)")
+    assist.add_argument("--out", type=Path, help="Write the proposal JSON to this file instead of stdout")
+    ab = commands.add_parser("ab", help="Run the 4-arm A/B study harness (stub pilot by default)")
+    ab_sub = ab.add_subparsers(dest="ab_action", required=True)
+    pilot = ab_sub.add_parser("pilot", help="Grade every task x arm with stub agents and real measurements")
+    pilot.add_argument("--tasks", type=Path, required=True, help="Directory of task folders")
+    pilot.add_argument("--out", type=Path, required=True, help="Output directory for attempts and pilot.json")
+    pilot.add_argument("--repeat", type=int, default=3)
+    pilot.add_argument("--timeout", type=float, default=300.0, help="Seconds per run")
     doctor = commands.add_parser("doctor", help="Check setup without executing workloads")
     doctor.add_argument("--manifest", type=Path)
     # Enforced-tier parsers get no `help=`, which keeps them out of the main listing.
@@ -119,7 +129,7 @@ def main(argv=None):
     start.add_argument("plan", type=Path)
     start.add_argument("session", type=Path)
     start.add_argument("--trusted-local", action="store_true")
-    for name in ("request", "status"):
+    for name in ("request", "status", "frontier"):
         action = actions.add_parser(name)
         action.add_argument("session", type=Path)
     submission = actions.add_parser("submit")
@@ -127,6 +137,16 @@ def main(argv=None):
     submission.add_argument("candidate", type=Path)
     submission.add_argument("--research", type=Path, required=True)
     submission.add_argument("--trusted-local", action="store_true")
+    plan_from_brief = actions.add_parser("plan-from-brief")
+    plan_from_brief.add_argument("brief")
+    plan_from_brief.add_argument("--project-config", required=True, type=Path)
+    plan_from_brief.add_argument("--benchmark-command", required=True,
+                                 help="JSON array of executable and arguments")
+    plan_from_brief.add_argument("--objective", required=True,
+                                 help="Brief budget name driving the moving target")
+    plan_from_brief.add_argument("--out", required=True, type=Path)
+    plan_from_brief.add_argument("--artifact-paths", nargs="*", default=None)
+    plan_from_brief.add_argument("--pareto-objectives", nargs="*", default=None)
     automatic = actions.add_parser("run")
     automatic.add_argument("session", type=Path)
     automatic.add_argument("--agent-command", required=True, help="JSON argument array with {request}/{response}/{workspace} tokens")
@@ -139,6 +159,15 @@ def main(argv=None):
     undo.add_argument("champion")
     undo.add_argument("--reason", required=True)
     undo.add_argument("--trusted-local", action="store_true")
+    extend = actions.add_parser("extend")
+    extend.add_argument("session", type=Path)
+    extend.add_argument("--add-wall-seconds", type=float, default=0)
+    extend.add_argument("--add-commands", type=int, default=0)
+    extend.add_argument("--authorization", required=True)
+    imported = actions.add_parser("import-external")
+    imported.add_argument("session", type=Path)
+    imported.add_argument("candidate", type=Path)
+    imported.add_argument("--provenance", required=True, help="JSON object with at least a class label")
     commands.add_parser("enforced", help="Optional Linux cgroup tier: " + ", ".join(ENFORCED)
                         + " (chilicrisp enforced -h)")
     args = parser.parse_args(argv)
@@ -167,6 +196,16 @@ def main(argv=None):
             exit_code = 0 if result["verdict"] == "fits" else 1
         elif args.command == "capabilities":
             result = capabilities()
+        elif args.command == "assist":
+            from .assist import main as assist_main
+            result = assist_main(args.root, out=args.out)
+            if args.out is None:
+                print(json.dumps(result, indent=2))
+                return 0
+        elif args.command == "ab":
+            from .ab import run_pilot
+            if args.ab_action == "pilot":
+                result = run_pilot(args.tasks, args.out, repeat=args.repeat, timeout=args.timeout)
         elif args.command == "doctor":
             manifest = json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest else None
             result = diagnose(manifest)
@@ -199,13 +238,34 @@ def main(argv=None):
                 result = development.submit(args.session, args.candidate, args.research,
                                             trusted_local=args.trusted_local)
                 exit_code = 0 if result["generations"][-1]["decision"] == "accepted_experimental" else 1
+            elif args.action == "plan-from-brief":
+                result = development.brief_to_development(
+                    args.brief, project_config=args.project_config,
+                    benchmark_command=json.loads(args.benchmark_command),
+                    objective=args.objective, out=args.out,
+                    artifact_paths=args.artifact_paths,
+                    pareto_objectives=args.pareto_objectives)
             elif args.action == "request":
                 result = development.request(args.session)
             elif args.action == "status":
                 result = development.status(args.session)
+            elif args.action == "frontier":
+                from .pareto import summarize as _pareto_summarize
+                state = development.status(args.session)
+                objectives = (state["plan"] or {}).get("pareto_objectives") or []
+                result = _pareto_summarize(state.get("frontier", []), objectives) if objectives else {
+                    "objectives": [], "size": 0, "members": [],
+                    "note": "Plan declares no pareto_objectives; single-objective mode retains one champion."}
             elif args.action == "rollback":
                 result = development.rollback(args.session, args.champion, args.reason,
                                               trusted_local=args.trusted_local)
+            elif args.action == "extend":
+                result = development.extend_session(args.session,
+                    add_wall_seconds=args.add_wall_seconds, add_commands=args.add_commands,
+                    authorization=args.authorization)
+            elif args.action == "import-external":
+                result = development.import_external_candidate(args.session, args.candidate,
+                    json.loads(args.provenance))
             elif args.action == "run":
                 result = development.run(args.session, json.loads(args.agent_command),
                                          trusted_local=args.trusted_local)

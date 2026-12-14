@@ -13,12 +13,11 @@ from .runner import file_hash
 
 METRICS = {"wall_seconds", "sampled_peak_rss_bytes", "sampled_cpu_seconds",
            "artifact_bytes", "sampled_io_read_bytes", "sampled_io_write_bytes"}
-METRIC_QUALITY = {
-    "artifact_bytes": {"tier": "exact_declared_volume", "scope": "logical bytes in selected files"},
-    "wall_seconds": {"tier": "repeated_timing", "scope": "instrumented command and cleanup"},
-    **{name: {"tier": "screening_sample", "scope": "observed process samples; incomplete coverage possible"}
-       for name in METRICS if name.startswith("sampled_")},
-}
+# Canonical tiers live in metrics.py; this stays as a compatible view.
+from .metrics import legacy_quality_view as _legacy_quality_view
+
+METRIC_QUALITY = {k: v for k, v in _legacy_quality_view().items() if k in (
+    *METRICS, "peak_memory_bytes", "native_memory_peak_bytes", "enforced_budget_bytes")}
 
 
 def environment():

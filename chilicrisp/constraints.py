@@ -20,20 +20,14 @@ import psutil
 
 from .contracts import validate
 from .measure import Monitor, artifact_size, environment
+from .metrics import legacy_metrics_view
 from .project import EXCLUDED, execute, persist
 from .where import where as breakdown
 
 
 # Brief budget name -> (measurement key, unit, label, measurement quality).
-METRICS = {
-    "peak_memory_bytes": ("peak_memory_bytes", "bytes", "Peak memory",
-                          "max of sampled process-tree RSS and the largest per-process lifetime peak"),
-    "wall_seconds": ("wall_seconds", "seconds", "Wall time", "elapsed time of the whole command"),
-    "cpu_seconds": ("sampled_cpu_seconds", "seconds", "CPU time", "sampled user+system CPU of observed processes"),
-    "artifact_bytes": ("artifact_bytes", "bytes", "Artifact size", "logical bytes of the declared artifact paths"),
-    "io_read_bytes": ("sampled_io_read_bytes", "bytes", "Bytes read", "sampled I/O counters; platform-specific"),
-    "io_write_bytes": ("sampled_io_write_bytes", "bytes", "Bytes written", "sampled I/O counters; platform-specific"),
-}
+# Canonical registry lives in metrics.py; this stays as a compatible view.
+METRICS = legacy_metrics_view()
 
 DEFAULT_HINTS = [
     "Memory over budget: stream instead of loading everything; use compact representations "
@@ -85,69 +79,19 @@ PROFILES = {
     },
 }
 
-_UNITS = {"B": 1, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
-          "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4, "s": 1, "ms": 0.001}
-_QUANTITY = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(%|[KMGT]i?B|B|ms|s)?\s*$")
-
-
-def parse_quantity(value, unit):
-    """Return ('absolute', amount) or ('relative', fraction of baseline)."""
-    if isinstance(value, bool):
-        raise ValueError("Budget must be a number or quantity string")
-    if isinstance(value, (int, float)):
-        return "absolute", float(value)
-    match = _QUANTITY.match(value)
-    if not match:
-        raise ValueError(f"Unreadable budget: {value!r}")
-    amount, suffix = float(match.group(1)), match.group(2)
-    if suffix == "%":
-        return "relative", amount / 100
-    if suffix is None:
-        return "absolute", amount
-    if (unit == "bytes") != suffix.endswith("B"):
-        raise ValueError(f"Budget {value!r} has the wrong unit; expected {unit}")
-    return "absolute", amount * _UNITS[suffix]
+# Budget math lives in budgets.py; these re-exports keep briefs, reports,
+# and existing callers working unchanged.
+from .budgets import load_brief, parse_quantity, resolve_budgets
 
 
 def load(spec):
     """Load a brief from a profile name or a JSON file, applying `extends`."""
-    if isinstance(spec, dict):
-        brief = deepcopy(spec)
-    elif str(spec) in PROFILES:
-        brief = deepcopy(PROFILES[str(spec)])
-    else:
-        path = Path(spec)
-        if not path.is_file():
-            raise ValueError(f"No profile or brief file named {spec!r}; try `chilicrisp profiles`")
-        brief = json.loads(path.read_text(encoding="utf-8"))
-    validate(brief, "brief")
-    parent_name = brief.pop("extends", None)
-    if parent_name:
-        if parent_name not in PROFILES:
-            raise ValueError(f"Unknown profile to extend: {parent_name}")
-        parent = deepcopy(PROFILES[parent_name])
-        merged = {**parent, **brief, "budgets": {**parent["budgets"], **brief["budgets"]}}
-        for key in ("rules", "forbid", "hints", "artifacts", "writes"):
-            merged[key] = [*parent.get(key, []), *brief.get(key, [])]
-        brief = merged
-    for name, value in brief["budgets"].items():
-        parse_quantity(value, METRICS[name][1])
-    return brief
+    return load_brief(spec, PROFILES)
 
 
 def resolve(brief, baseline=None):
     """Turn budgets into absolute limits; relative ones need baseline medians."""
-    resolved = {}
-    for name, value in brief["budgets"].items():
-        key, unit = METRICS[name][0], METRICS[name][1]
-        kind, amount = parse_quantity(value, unit)
-        entry = {"declared": value, "unit": unit, "kind": kind, "limit": None}
-        if kind == "absolute":
-            entry["limit"] = amount
-        elif baseline and baseline.get(key) is not None:
-            entry.update(limit=baseline[key] * amount, baseline=baseline[key])
-        resolved[name] = entry
-    return resolved
+    return resolve_budgets(brief["budgets"], baseline)
 
 
 def _lifetime_peak(process):

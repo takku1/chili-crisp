@@ -134,6 +134,31 @@ chili-dev:
   candidate directory. **candidate_notes**: a notes file beside the
   candidate.
 
+## Unified contracts and workloads
+
+Use one metric registry: brief names map to measured keys once in
+`chilicrisp/metrics.py`. Never invent a second meaning for
+`peak_memory_bytes`, `wall_seconds`, or `artifact_bytes`. Every number
+carries its honesty tier: imagined, measured, or enforced.
+
+Pick the workload adapter before measuring. Batch commands use the host
+adapter. Persistent services use start, readiness, warmup, load, validate,
+and stop; only the load phase counts, and external dependencies must be
+declared. Container work measures the container cgroup, never the host
+launcher PID. If container support is missing, report unsupported instead
+of substituting host numbers.
+
+Separate diagnostic runs from acceptance runs. Allocation profiles,
+dependency scans, and traces inform hypotheses; only controlled
+measurements decide. State observed facts first, then labeled hypotheses.
+
+For multi-round work, `dev request` exposes the Pareto frontier when the
+plan declares `pareto_objectives`. `dev frontier` lists retained
+tradeoffs. `dev extend --authorization TEXT` reopens an exhausted session
+with a recorded grant. `dev import-external` admits an outside-measured
+tree only as `pending_unverified`; it still needs controller-owned
+measurement before it can become champion.
+
 ## Report
 
 Report the hypothesis, the measured baseline and candidate numbers, the verdict,

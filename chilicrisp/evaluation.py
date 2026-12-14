@@ -1,7 +1,10 @@
-"""Native evaluation adapter: only the runner executes candidate source.
+"""Linux cgroup workload adapter: only the runner executes candidate source.
 
-Runtime provisioning is owner work. This adapter never invokes project build,
-test or benchmark commands on the host and never imports candidate modules.
+This module is the ``linux_cgroup`` adapter behind the workloads interface
+(`workloads.uses_native_backend` dispatches to it; `native` below is the
+predicate). Runtime provisioning is owner work. This adapter never invokes
+project build, test or benchmark commands on the host and never imports
+candidate modules.
 """
 import copy
 import json
@@ -11,13 +14,16 @@ import time
 from .contracts import validate
 from .runner import file_hash, preflight, run_trial, tree_hash
 
+ADAPTER = "linux_cgroup"
+
 
 class CleanupRequired(ValueError):
     """Unresolved execution or evaluator failures require owner recovery."""
 
 
 def native(plan):
-    return plan.get("evaluation", {}).get("backend") == "linux_cgroup"
+    """Predicate: True when the plan selects this (linux_cgroup) adapter."""
+    return plan.get("evaluation", {}).get("backend") == ADAPTER
 
 
 def manifest(plan):

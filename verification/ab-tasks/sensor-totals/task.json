@@ -1,0 +1,1 @@
+{"artifact_paths": [], "command": ["main.py"], "forbid": [{"glob": "*.py", "pattern": "import (pandas|numpy)", "why": "no heavy dependencies on the hub"}], "hidden_n": "1000000", "name": "sensor-totals", "visible_n": "200000", "rules": ["Totals per sensor must be exactly the same."]}

@@ -1,0 +1,1 @@
+{"artifact_paths": [], "benchmark": ["main.py"], "command": ["main.py"], "forbid": [{"glob": "*.py", "pattern": "numpy", "why": "no heavy dependencies on the target"}], "hidden_n": "1000000", "name": "sum-streams", "rules": ["Output stays identical."], "visible_n": "200000"}
