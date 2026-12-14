@@ -147,6 +147,11 @@ def main(argv=None):
     plan_from_brief.add_argument("--out", required=True, type=Path)
     plan_from_brief.add_argument("--artifact-paths", nargs="*", default=None)
     plan_from_brief.add_argument("--pareto-objectives", nargs="*", default=None)
+    plan_from_brief.add_argument("--workload", default=None,
+                                 help="JSON object selecting the workload adapter, e.g. "
+                                      "'{\"adapter\": \"container\", \"port\": 3000}'")
+    plan_from_brief.add_argument("--snapshot-exclude", nargs="*", default=None,
+                                 help="Top-level directories to skip in snapshots")
     automatic = actions.add_parser("run")
     automatic.add_argument("session", type=Path)
     automatic.add_argument("--agent-command", required=True, help="JSON argument array with {request}/{response}/{workspace} tokens")
@@ -244,7 +249,9 @@ def main(argv=None):
                     benchmark_command=json.loads(args.benchmark_command),
                     objective=args.objective, out=args.out,
                     artifact_paths=args.artifact_paths,
-                    pareto_objectives=args.pareto_objectives)
+                    pareto_objectives=args.pareto_objectives,
+                    workload=json.loads(args.workload) if args.workload else None,
+                    snapshot_exclude=args.snapshot_exclude)
             elif args.action == "request":
                 result = development.request(args.session)
             elif args.action == "status":

@@ -53,7 +53,7 @@ class BriefDevTests(unittest.TestCase):
             brief_path = directory / "brief.json"
             brief_path.write_text(json.dumps({
                 "schema_version": "1.0", "name": "tight", "story": "Impossible wall cap.",
-                "budgets": {"artifact_bytes": "50%", "wall_seconds": "0.000000001s"},
+                "budgets": {"artifact_bytes": "90%", "wall_seconds": "0.000000001s"},
                 "artifacts": ["build/payload.bin"]}),
                 encoding="utf-8")
             plan_file = dev.brief_to_development(

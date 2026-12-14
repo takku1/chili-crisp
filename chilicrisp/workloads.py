@@ -579,8 +579,12 @@ def run_container(spec, workspace, out_dir, *, load_paths=("/",), timeout=120.0,
     try:
         with build_log.open("w", encoding="utf-8") as handle:
             try:
+                build_command = ["docker", "build", "-t", tag]
+                for key, value in (spec.get("build_args") or {}).items():
+                    build_command += ["--build-arg", f"{key}={value}"]
+                build_command += ["-f", dockerfile, context]
                 completed = subprocess.run(
-                    ["docker", "build", "-t", tag, "-f", dockerfile, context],
+                    build_command,
                     capture_output=True, text=True,
                     timeout=spec.get("build_timeout", 600))
             except (OSError, subprocess.SubprocessError) as error:

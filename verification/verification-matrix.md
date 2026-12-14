@@ -4,11 +4,11 @@ Generated on this machine by `py verification/run_matrix.py`. Python: 3.12.10. 1
 
 | # | Workload | Kind | Result |
 |---|----------|------|--------|
-| 1 | batch fits generous budget | batch | `{"verdict": "fits", "wall_seconds": 0.07050000000162981, "candidate_runs": 2}` |
+| 1 | batch fits generous budget | batch | `{"verdict": "fits", "wall_seconds": 0.054499999998370185, "candidate_runs": 2}` |
 | 2 | batch over impossible budget | batch | `{"verdict": "over_budget"}` |
 | 3 | candidate fails correctness | correctness | `{"verdict": "broken"}` |
 | 4 | forbidden import flagged | anti-gaming | `{"violations": 1, "flagged": true}` |
-| 5 | persistent HTTP service | service | `{"outcome": "pass", "requests": 2, "p50": 0.0, "boundary_excludes_warmup": true}` |
+| 5 | persistent HTTP service | service | `{"outcome": "pass", "requests": 2, "p50": 0.01600000000325963, "boundary_excludes_warmup": true}` |
 | 6 | containerized application | container | `{"supported": true, "reason": "Measure the container cgroup, not the host launcher PID; keep weights outside the image where supported."}` |
 | 7 | size-vs-latency tradeoff retained | multi-objective | `{"small_bytes": 100, "large_bytes": 10000, "frontier": ["small", "large"]}` |
 | 8 | diagnostic bottleneck report | diagnostics | `{"observed_lines": 5, "inferred_labeled": true}` |
@@ -17,10 +17,10 @@ Generated on this machine by `py verification/run_matrix.py`. Python: 3.12.10. 1
 | 11 | interrupted action recovered | recovery | `{"pending_action": "agent", "discarded": true, "pending_cleared": true, "replayed": false}` |
 | 12 | exhausted budget extended, external provisional | budget-lifecycle | `{"exhausted": "session_command_exhausted", "reopened": "AWAITING_CANDIDATE", "grant_recorded": true, "external_decision": "pending_unverified", "champion_unchanged": true}` |
 | 13 | rollback remeasures retained champion | rollback | `{"accepted": "accepted_experimental", "rolled_back_to": "initial", "champions": 3}` |
-| 14 | four-arm pilot grades end to end | ab-study | `{"arms": 4, "tasks": 3, "brief_wins": 3, "plain_wins": 0, "brief_median_ratio": 0.15432155705193248, "plain_median_ratio": 0.995753386974761, "agents": "stub"}` |
+| 14 | four-arm pilot grades end to end | ab-study | `{"arms": 4, "tasks": 3, "brief_wins": 3, "plain_wins": 0, "brief_median_ratio": 0.15483870967741936, "plain_median_ratio": 1.00150703670214, "agents": "stub"}` |
 | 15 | assist proposes draft config | repo-assist | `{"status": "draft_requires_owner_review", "detected_python": true, "dockerfile_seen": true, "review_items": 5}` |
 | 16 | adapter capability report | capabilities | `{"host": true, "service": true, "container": true, "gpu": true, "distributed": false}` |
-| 17 | container executes and cleans up | container-executable | `{"outcome": "pass", "image_bytes": 177325601, "peak_rss_bytes": 18538823.68, "requests": 2, "carryover_suspected": false}` |
+| 17 | container executes and cleans up | container-executable | `{"outcome": "pass", "image_bytes": 177325601, "peak_rss_bytes": 18570280.96, "requests": 2, "carryover_suspected": false}` |
 
 ## Reading the matrix
 

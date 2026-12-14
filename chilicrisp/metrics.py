@@ -108,10 +108,12 @@ CANONICAL = {
     },
 }
 
-# Brief budget name -> canonical entry. Only the first six are brief-addressable.
+# Brief budget name -> canonical entry.
 BRIEF_METRICS = {name: CANONICAL[name] for name in (
     "peak_memory_bytes", "wall_seconds", "cpu_seconds",
-    "artifact_bytes", "io_read_bytes", "io_write_bytes")}
+    "artifact_bytes", "io_read_bytes", "io_write_bytes",
+    "container_peak_rss_bytes", "container_image_bytes",
+    "request_p50_seconds", "request_p95_seconds", "request_count")}
 
 QUALITY = {key: {"tier": CANONICAL[key]["tier"], "scope": CANONICAL[key]["scope"]}
            for key in CANONICAL}

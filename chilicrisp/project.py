@@ -17,7 +17,8 @@ from .runner import file_hash
 
 
 EXCLUDED = {".git", ".chilicrisp", ".venv", "venv", "__pycache__", ".pytest_cache",
-            ".ruff_cache", "build", "dist", "artifacts", "node_modules", "target"}
+            ".ruff_cache", "build", "dist", "artifacts", "node_modules", "target",
+            ".next", ".turbo"}
 
 
 def load_project(path):
@@ -93,19 +94,24 @@ def protected_contract(root, paths):
     return records
 
 
-def snapshot(source, destination):
+def snapshot(source, destination, exclude=()):
     """Copy regular source files; reject links, special files and junctions.
 
     Both inputs are trusted. This is reproducibility bookkeeping, not a sandbox.
+    `exclude` names extra top-level directories to skip (recorded in the
+    experiment plan); EXCLUDED always applies.
     """
+    skip = set(EXCLUDED) | set(exclude)
     digest = hashlib.sha256()
     destination.mkdir()
     def traversal_error(error):
         raise error
 
+    source = Path(source)
     for current, directories, files in os.walk(source, followlinks=False, onerror=traversal_error):
         current = Path(current)
-        directories[:] = sorted(d for d in directories if d not in EXCLUDED
+        prune = skip if current == source else EXCLUDED
+        directories[:] = sorted(d for d in directories if d not in prune
                                  and not d.endswith(".egg-info"))
         for name in [*directories, *sorted(files)]:
             original = current / name
@@ -196,7 +202,7 @@ def execute(command, workspace, directory, config, deadline, observer=None):
     return result
 
 
-def compare(config_path, candidate, output, *, trusted_local=False, experiment_deadline=None):
+def compare(config_path, candidate, output, *, trusted_local=False, experiment_deadline=None, exclude=()):
     if not trusted_local:
         raise ValueError("Local commands need --trusted-local: they run with your host permissions")
     config, baseline = load_project(config_path)
@@ -229,7 +235,7 @@ def compare(config_path, candidate, output, *, trusted_local=False, experiment_d
         # Freeze both source inputs before executing either one's commands.
         for name, source in (("baseline", baseline), ("candidate", candidate)):
             workspace = run / name
-            source_hash = snapshot(source, workspace)
+            source_hash = snapshot(source, workspace, exclude=exclude)
             result["evaluations"][name] = {"source_hash": source_hash, "commands": [],
                                             "outcome": "pending"}
             persist(record, result)

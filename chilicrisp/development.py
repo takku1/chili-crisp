@@ -150,6 +150,12 @@ def _plan(path):
     project, root = load_project(path.parent / plan["project_config"])
     if not project["protected_paths"]:
         raise ValueError("Development sessions require explicit protected correctness files")
+    for name in plan.get("snapshot_exclude") or []:
+        if not isinstance(name, str) or not name or name in {".", ".."} or "/" in name or "\\" in name:
+            raise ValueError(f"snapshot_exclude names one top-level directory, got {name!r}")
+        if any(protected == name or protected.startswith(name + "/")
+               for protected in project["protected_paths"]):
+            raise ValueError(f"snapshot_exclude must not hide protected path {name!r}")
     if uses_native_backend(plan):
         plan["evaluation"]["manifest"] = str((path.parent / plan["evaluation"]["manifest"]).resolve())
         if "build" in plan["evaluation"]:
@@ -163,12 +169,13 @@ def brief_to_development(brief_spec, *, project_config, benchmark_command,
                          reductions=None, repetitions=3, confirmation_repetitions=3,
                          max_generations=10, max_stagnation=3, max_commands=200,
                          wall_seconds=3600, seed=0, artifact_paths=None,
-                         pareto_objectives=None, workload=None):
+                         pareto_objectives=None, workload=None, snapshot_exclude=None):
     """Build a dev plan directly from a constraint brief.
 
     The brief's story becomes the plan concept; its budgets become the
-    acceptance contract. Relative (%) budgets for non-objective metrics
-    become regression fractions; absolute budgets become hard brief_limits
+    acceptance contract. A relative (%) budget of X% becomes a regression
+    allowance of (X/100 - 1), so 50% demands half the baseline and 110%
+    tolerates a tenth of growth; absolute budgets become hard brief_limits
     checked on confirmation medians. The chosen objective must be one of
     the brief's budgets. Returns the plan dict and writes it when out is set.
     """
@@ -185,7 +192,7 @@ def brief_to_development(brief_spec, *, project_config, benchmark_command,
         if key == measured_objective:
             continue
         if isinstance(declared, str) and declared.strip().endswith("%"):
-            fraction = float(declared.strip().rstrip("%").strip()) / 100
+            fraction = float(declared.strip().rstrip("%").strip()) / 100 - 1
             if key in limits:
                 raise ValueError(f"Duplicate brief budget for {key}")
             limits[key] = fraction
@@ -218,6 +225,8 @@ def brief_to_development(brief_spec, *, project_config, benchmark_command,
         plan["pareto_objectives"] = list(pareto_objectives)
     if workload is not None:
         plan["workload"] = dict(workload)
+    if snapshot_exclude is not None:
+        plan["snapshot_exclude"] = list(snapshot_exclude)
     validate(plan, "development")
     if out is not None:
         out = Path(out)
@@ -334,6 +343,16 @@ def _frontier_context(state):
     return digest.hexdigest()
 
 
+def _excludes(plan):
+    """Extra top-level snapshot exclusions declared by the plan.
+
+    Regenerable caches (build outputs, dependency stores) that are not part
+    of the measured source. Recorded in the plan, so exclusions are audited,
+    not silent.
+    """
+    return tuple((plan or {}).get("snapshot_exclude") or ())
+
+
 def _target_basis(plan):
     if not uses_native_backend(plan):
         return "median local measurements; no scarcity limit is enforced"
@@ -377,7 +396,7 @@ def _correctness(directory, state, candidate, action):
         records = []
         for name, source in (("baseline", root), ("candidate", candidate)):
             workspace = output / name
-            snapshot(source, workspace)
+            snapshot(source, workspace, exclude=_excludes(state["plan"]))
             if protected_contract(workspace, state["project"]["protected_paths"]) != state["correctness_contract"]:
                 raise ValueError("Native candidate changed protected correctness files")
             budget = (state["champions"][state["champion"]]["metrics"] or {}).get(
@@ -402,7 +421,8 @@ def _correctness(directory, state, candidate, action):
     project = {**state["project"], "root": ".."}
     config.write_text(json.dumps(project, indent=2), encoding="utf-8")
     record, result = compare(config, candidate, directory / "runs" / action,
-        trusted_local=True, experiment_deadline=time.monotonic() + _remaining(state))
+        trusted_local=True, experiment_deadline=time.monotonic() + _remaining(state),
+        exclude=_excludes(state["plan"]))
     if any(evaluation.get("outcome") == "cleanup_failure" for evaluation in result["evaluations"].values()):
         raise CleanupRequired("Correctness execution needs process cleanup before another attempt")
     if not verify(record)["valid"]:
@@ -527,7 +547,7 @@ def create(plan_path, directory, *, trusted_local=False):
                              else 2 * (1 + (project["build"] is not None)))
         _reserve(directory, state, correctness_count + plan["repetitions"] + evaluation.build_reservation(plan), "baseline")
         try:
-            source_hash = snapshot(root, source)
+            source_hash = snapshot(root, source, exclude=_excludes(state["plan"]))
             state["champions"][0]["source_hash"] = source_hash
             state["correctness_contract"] = protected_contract(source, project["protected_paths"])
             _save(directory, state)
@@ -599,7 +619,8 @@ def submit(directory, candidate, research_path, *, trusted_local=False,
         try:
             if not Path(candidate).is_dir():
                 raise ValueError("Candidate source directory is missing")
-            generation["source_hash"] = snapshot(Path(candidate).resolve(), frozen)
+            generation["source_hash"] = snapshot(Path(candidate).resolve(), frozen,
+                exclude=_excludes(state["plan"]))
             generation["repeat_of"] = [previous["id"] for previous in state["generations"]
                 if previous.get("source_hash") == generation["source_hash"]]
             generation["source"] = str(frozen.relative_to(directory))
@@ -781,7 +802,7 @@ def import_external_candidate(directory, candidate_src, provenance):
         frozen_parent.mkdir(exist_ok=True)
         existing = len(list(frozen_parent.glob("external-*")))
         frozen = frozen_parent / f"external-{existing + 1}"
-        source_hash = snapshot(candidate_src, frozen)
+        source_hash = snapshot(candidate_src, frozen, exclude=_excludes(state["plan"]))
         generation = {"id": len(state["generations"]) + 1,
             "parent": state["champions"][state["champion"]]["id"],
             "source": str(frozen.relative_to(directory)), "source_hash": source_hash,
@@ -872,7 +893,7 @@ def run(directory, agent_command, *, trusted_local=False):
             action.mkdir(parents=True)
             workspace = action / "proposal"
             _, champion = _champion(directory, state)
-            snapshot(champion, workspace)
+            snapshot(champion, workspace, exclude=_excludes(state["plan"]))
             proposal["candidate_workspace"] = str(workspace)
             proposal["response_format"] = "research.schema.json: hypothesis, mechanism, falsification, sources"
             request_file, response_file = action / "request.json", action / "research.json"

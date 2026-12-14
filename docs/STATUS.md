@@ -40,7 +40,9 @@ Crisp checks the result on the ordinary machine. No VM is required.
 - Runbook for the full RoninAI experiment in
   [roninai-rerun](current/roninai-rerun.md) (prepared, not yet executed).
 - Next: run the [A/B study](current/ab-study.md) with real LLM arms, then the
-  RoninAI rerun end to end.
+  RoninAI rerun end to end. Blocked: no model API keys in this environment
+  for the real-model study; the webslim-cert2 session's temp project root
+  (`pristine-webbase2`) is gone, so certification needs a rebuilt base.
 
 ## Architecture Summary
 
@@ -56,11 +58,16 @@ enforced tier.
 
 ## Key Decisions
 
+- 2026-12-14: Brief schema and metric registry accept container/request
+  budgets; relative brief budgets map to regression allowances as X/100-1
+  (50% demands half the baseline, 110% tolerates a tenth of growth), fixing
+  a mapping that previously allowed 1.5x/2.1x. Schema allows negative
+  regression allowances down to -1. Full suite is 171 passed, 3 skipped.
 - 2026-12-14: Executable Docker adapter plus hardened service adapter with
   enforced boundary evidence; unified `gates.py` acceptance across check
   and dev paths; dev plans take `workload` for controller-owned adapter
   acceptance; context-bound Pareto and baseline-aware adaptive. Matrix is
-  17 scenarios, full suite is 169 passed, 3 skipped.
+  17 scenarios, full suite is 171 passed, 3 skipped.
 - 2026-12-14: Added adaptive confirmation (`adaptive.py`, opt-in ceiling),
   GPU/distributed planners with live capability detection, assist row and
   capability row in the matrix. Matrix is 16 rows, all real measured runs.

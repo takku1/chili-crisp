@@ -81,5 +81,35 @@ class WorkloadDevTests(unittest.TestCase):
                           gen["phases"]["exploration"]["medians"]["candidate"])
 
 
+class SnapshotExcludeTests(unittest.TestCase):
+    def test_plan_excludes_are_audited_and_honored(self):
+        with test_directory() as directory:
+            directory = Path(directory)
+            plan_path, session, baseline, candidate, research = fixture(directory)
+            junk = baseline / ".tmp"
+            junk.mkdir()
+            (junk / "cache.bin").write_bytes(b"x" * 100000)
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["snapshot_exclude"] = [".tmp"]
+            plan_file = directory / "excl-plan.json"
+            plan_file.write_text(json.dumps(plan), encoding="utf-8")
+            created = dev.create(plan_file, session, trusted_local=True)
+            self.assertIn("champions", created)
+            frozen = Path(session) / created["champions"][0]["source"]
+            self.assertFalse((frozen / ".tmp").exists())
+            self.assertTrue((frozen / "bench.py").exists())
+
+    def test_excludes_cannot_hide_protected_paths(self):
+        with test_directory() as directory:
+            directory = Path(directory)
+            plan_path, *_ = fixture(directory)
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["snapshot_exclude"] = ["check.py"]
+            bad = directory / "bad-plan.json"
+            bad.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                dev._plan(bad)
+
+
 if __name__ == "__main__":
     unittest.main()
