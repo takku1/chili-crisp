@@ -37,12 +37,13 @@ Crisp checks the result on the ordinary machine. No VM is required.
   (host/service/container) for controller-owned adapter acceptance.
 - Frontier entries bind workload/baseline context; mixed contexts defer.
   Adaptive confirmation counts baseline spread alongside candidate spread.
-- Runbook for the full RoninAI experiment in
-  [roninai-rerun](current/roninai-rerun.md) (prepared, not yet executed).
-- Next: run the [A/B study](current/ab-study.md) with real LLM arms, then the
-  RoninAI rerun end to end. Blocked: no model API keys in this environment
-  for the real-model study; the webslim-cert2 session's temp project root
-  (`pristine-webbase2`) is gone, so certification needs a rebuilt base.
+- RoninAI rerun executed end to end inside the controller; see the
+  [runbook](current/roninai-rerun.md): baseline 2,051,196,453 image bytes
+  and 234,671,308.8 RSS bytes, slim candidate retained at 1,792,628,906
+  (-12.6%) and 182,242,508.8 (-22.3%) with `public_tests_passed`.
+- Next: run the [A/B study](current/ab-study.md) with real LLM arms.
+  Still blocked: no model API keys in this environment for the real-model
+  study.
 
 ## Architecture Summary
 
@@ -58,6 +59,12 @@ enforced tier.
 
 ## Key Decisions
 
+- 2026-12-14: RoninAI web image optimized entirely inside the controller
+  (session `webslim-container`): container baseline, rejected gen 1,
+  confirmed gen-2 champion, no bypasses. Full suite is 172 passed, 3 skipped.
+- 2026-12-14: Dropped `artifacts` from the snapshot EXCLUDED set so builds
+  that consume `artifacts/` inputs snapshot completely; per-plan
+  `snapshot_exclude` remains the audited escape hatch. Pinned by a test.
 - 2026-12-14: Brief schema and metric registry accept container/request
   budgets; relative brief budgets map to regression allowances as X/100-1
   (50% demands half the baseline, 110% tolerates a tenth of growth), fixing
@@ -67,7 +74,7 @@ enforced tier.
   enforced boundary evidence; unified `gates.py` acceptance across check
   and dev paths; dev plans take `workload` for controller-owned adapter
   acceptance; context-bound Pareto and baseline-aware adaptive. Matrix is
-  17 scenarios, full suite is 171 passed, 3 skipped.
+  17 scenarios, full suite is 172 passed, 3 skipped.
 - 2026-12-14: Added adaptive confirmation (`adaptive.py`, opt-in ceiling),
   GPU/distributed planners with live capability detection, assist row and
   capability row in the matrix. Matrix is 16 rows, all real measured runs.

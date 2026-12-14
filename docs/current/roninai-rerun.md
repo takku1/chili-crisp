@@ -4,6 +4,24 @@ Status: prepared, not yet executed. This is the acceptance test for the
 executable container adapter: from repository ingestion to an independently
 confirmed, controller-retained candidate with no manual bypasses.
 
+Status: executed end to end on 2026-12-14 (session `webslim-container` in
+`Z:/roninai/.chilicrisp`). The acceptance test passed.
+
+## Measured result
+
+Controller-owned baseline (pristine worktree at 203df96, the slim commit's
+parent) over 3 container reps: image 2,051,196,453 bytes, boot peak RSS
+234,671,308.8 bytes, GET / 200 on every exercised response.
+
+Generation 1 missed the 25% opening target (1,792,628,906 vs 1,538,397,339)
+and was rejected with the reason recorded. Generation 2, the identical tree
+resubmitted under the controller's reduced next-step target with the retry
+rationale in the research record, passed exploration and 3 confirmation
+reps and was retained as champion: image 1,792,628,906 bytes (-12.6%),
+RSS 182,242,508.8 bytes (-22.3%, inside the +10% guard), correctness
+`public_tests_passed` (pnpm install + `tsc --noEmit` green on both trees,
+protected contract intact).
+
 ## 0. Inspect (read-only)
 
 ```
@@ -49,7 +67,7 @@ Then add the workload block to the plan (service or container):
 ## 3. Run the loop
 
 ```
-chilicrisp dev create roninai-plan.json <session> --trusted-local
+chilicrisp dev init roninai-plan.json <session> --trusted-local
 chilicrisp dev request <session>
 chilicrisp dev submit <session> <candidate> --research <notes> --trusted-local
 ```

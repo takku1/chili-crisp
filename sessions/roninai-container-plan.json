@@ -1,0 +1,66 @@
+{
+  "schema_version": "0.1",
+  "concept": "roninai-web-diet: The RoninAI web front door sails on a 2.13 GB image with a ~192 MiB boot RSS. Harbor cranes charge by the tonne: fit the same serving behavior into a 2.0 GB image without letting boot RSS grow more than a tenth.",
+  "project_config": "Z:/chilicrisp/sessions/roninai-project.json",
+  "benchmark_command": [
+    "pnpm",
+    "--filter",
+    "web",
+    "exec",
+    "next",
+    "start",
+    "-p",
+    "3000"
+  ],
+  "objective": "container_image_bytes",
+  "brief": {
+    "name": "roninai-web-diet",
+    "story": "The RoninAI web front door sails on a 2.13 GB image with a ~192 MiB boot RSS. Harbor cranes charge by the tonne: fit the same serving behavior into a 2.0 GB image without letting boot RSS grow more than a tenth.",
+    "budgets": {
+      "container_image_bytes": "2000000000",
+      "container_peak_rss_bytes": "110%"
+    }
+  },
+  "brief_limits": {},
+  "artifact_paths": [],
+  "regression_limits": {
+    "container_peak_rss_bytes": 0.10000000000000009
+  },
+  "reductions": [
+    0.25,
+    0.1,
+    0.05
+  ],
+  "repetitions": 3,
+  "confirmation_repetitions": 3,
+  "max_generations": 10,
+  "max_stagnation": 3,
+  "max_commands": 200,
+  "wall_seconds": 7200.0,
+  "seed": 0,
+  "workload": {
+    "adapter": "container",
+    "build_args": {
+      "NEXT_PUBLIC_API_URL": "https://192.168.4.94:8443",
+      "NEXT_PUBLIC_RELEASE_PUBKEY": "68129e6ecd9a706e8566e21271a6a8c1d9f680eb4ff12a8435a5b9b060b2dad",
+      "NEXT_PUBLIC_TLS_PIN": "89d60adb2b73e7ac7cc5b7db2c9520fc5b2b64b919fd41e07c34b1dd24eba6f",
+      "NEXT_PUBLIC_WEB_URL": "https://192.168.4.94:9443"
+    },
+    "concurrency": 2,
+    "context": ".",
+    "dockerfile": "services/web/Dockerfile",
+    "image": "chilicrisp-ronin-web",
+    "load_paths": [
+      "/"
+    ],
+    "passes": 1,
+    "port": 3000,
+    "remove_image": false,
+    "validate": {
+      "status": 200
+    }
+  },
+  "snapshot_exclude": [
+    ".tmp"
+  ]
+}

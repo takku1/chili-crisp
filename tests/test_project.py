@@ -4,7 +4,8 @@ import sys
 import unittest
 
 from chilicrisp.__main__ import main
-from chilicrisp.project import compare, initialize, load_project
+from chilicrisp.development import identity
+from chilicrisp.project import compare, initialize, load_project, snapshot
 from test_core import test_directory
 
 
@@ -33,6 +34,19 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(rejected["decision"], "candidate_rejected")
             self.assertEqual((baseline / "value").read_text(), "good")
             self.assertEqual((candidate / "value").read_text(), "bad")
+
+    def test_snapshot_keeps_artifacts_build_inputs(self):
+        with test_directory() as directory:
+            source = Path(directory) / "source"
+            source.mkdir()
+            (source / "Dockerfile").write_text("COPY artifacts ./artifacts\n")
+            inputs = source / "artifacts"
+            inputs.mkdir()
+            (inputs / "seed.dat").write_text("deployment content")
+            frozen = Path(directory) / "frozen"
+            source_hash = snapshot(source, frozen)
+            self.assertTrue((frozen / "artifacts" / "seed.dat").is_file())
+            self.assertEqual(identity(frozen), source_hash)
 
     def test_baseline_failure_stops_candidate(self):
         with test_directory() as directory:

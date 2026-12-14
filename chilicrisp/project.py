@@ -17,7 +17,7 @@ from .runner import file_hash
 
 
 EXCLUDED = {".git", ".chilicrisp", ".venv", "venv", "__pycache__", ".pytest_cache",
-            ".ruff_cache", "build", "dist", "artifacts", "node_modules", "target",
+            ".ruff_cache", "build", "dist", "node_modules", "target",
             ".next", ".turbo"}
 
 
